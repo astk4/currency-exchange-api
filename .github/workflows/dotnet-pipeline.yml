@@ -223,7 +223,9 @@ jobs:
 
       - name: Get commit message
         id: commit_msg
-        run: echo "COMMIT_MESSAGE=${{ github.event.head_commit.message }}" >> $GITHUB_ENV
+        run: |
+          readarray -t message_parts <<< "${{ github.event.head_commit.message }}"
+          echo "COMMIT_MESSAGE=${message_parts[0]}" >> $GITHUB_ENV
 
       - name: Checkout code (necessary to get scripts)
         uses: actions/checkout@v7
