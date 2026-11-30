@@ -2,19 +2,14 @@
 using CurrencyExchangeAPI.Infrastructure;
 using CurrencyExchangeAPI.Models;
 using Microsoft.AspNetCore.Mvc.Testing;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace CurrencyExchangeApiTest.Integration
 {
-    public class CurrencyInfoServiceTest : IClassFixture<WebApplicationFactory<Program>>
+    public class CurrencyInfoServiceTest : IClassFixture<TestWebAppFactory>
     {
         private readonly CurrencyInfoServiceOXR _service;
 
-        public CurrencyInfoServiceTest(WebApplicationFactory<Program> factory)
+        public CurrencyInfoServiceTest(TestWebAppFactory factory)
         {
             _service = (CurrencyInfoServiceOXR)factory.Services.GetService(typeof(CurrencyInfoServiceOXR));
         }
@@ -25,10 +20,10 @@ namespace CurrencyExchangeApiTest.Integration
         [InlineData("TRY", "Turkish Lira")]
         public async Task FindingExistingCurrencyTest(string code, string name)
         {
-            Currency foundCurrency=null;
+            Currency? foundCurrency = null;
 
             Exception exc = await Record.ExceptionAsync(async () => foundCurrency = await _service.GetNewCurrency(code));
-            
+
             Assert.Null(exc);
             Assert.NotNull(foundCurrency);
             Assert.Equal(code, foundCurrency.Code);
@@ -39,13 +34,13 @@ namespace CurrencyExchangeApiTest.Integration
         public async Task ErrorNotExistingCurrencyTest()
         {
             string nonExistentCode = "ABC";
-            Currency foundCurrency = null;
+            Currency? foundCurrency = null;
 
             Exception exc = await Record.ExceptionAsync(async () => foundCurrency = await _service.GetNewCurrency(nonExistentCode));
 
             Assert.Null(foundCurrency);
             Assert.NotNull(exc);
-            Assert.IsType(typeof(KeyNotFoundException), exc);
+            Assert.IsType<KeyNotFoundException>(exc);
             Assert.Equal("Currency code ABC is unknown!", exc.Message);
         }
     }

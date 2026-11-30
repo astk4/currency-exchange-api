@@ -486,6 +486,9 @@ $RECYCLE.BIN/
 #text
 *.txt
 
-appsettings.json
+secrets.json
 
 *.http
+
+# Local bind mounts from containers
+**/postgres_data_cea

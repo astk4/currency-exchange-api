@@ -1,20 +1,18 @@
 ﻿using CurrencyExchangeAPI.Infrastructure;
 using CurrencyExchangeAPI.Models;
 using Dapper;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Moq;
 using Npgsql;
 using System.Data;
 using static Dapper.SqlMapper;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace CurrencyExchangeApiTest.Unit
 {
     public sealed class AppDbServiceTest : IDisposable
     {
-        private const string connectionStringPath = "test-db-connection-string.txt",
-
-                             insertCurrencyQuery = "INSERT INTO currencies (code, name) VALUES(@Code, @Name)",
+        private const string insertCurrencyQuery = "INSERT INTO currencies (code, name) VALUES(@Code, @Name)",
                              selectCurrenciesQuery = "SELECT * FROM currencies",
 
                              insertExchangeQuery = "INSERT INTO exchanges (base_code, price_code, rate, measured_at) VALUES (@BaseCode, @PriceCode, @Rate, @MeasuredAt)",
@@ -23,17 +21,17 @@ namespace CurrencyExchangeApiTest.Unit
 
         private readonly ApplicationDbServicePostgres dbService;
         private readonly IDbConnection dbConnection;
+        private readonly Mock<ILogger<ApplicationDbServicePostgres>> mockLogger = new Mock<ILogger<ApplicationDbServicePostgres>>();
 
         public AppDbServiceTest()
         {
-            string testConnStr = File.ReadAllText(connectionStringPath);
+            var mockOptions = new Mock<IOptions<HostingSettings>>();
+            mockOptions.Setup(o => o.Value)
+                       .Returns(new HostingSettings() { ConnectionString = TestCredentialsUtils.DbConnectionString });
 
-            var mock = new Mock<IConfiguration>();
-            mock.Setup(a => a["Data:Postgres:Main"]).Returns(testConnStr);
+            dbService = new ApplicationDbServicePostgres(mockOptions.Object, mockLogger.Object);
 
-            dbService = new ApplicationDbServicePostgres(mock.Object);
-
-            dbConnection = new NpgsqlConnection(testConnStr);
+            dbConnection = new NpgsqlConnection(TestCredentialsUtils.DbConnectionString);
             dbConnection.Open();
         }
 
@@ -51,7 +49,7 @@ namespace CurrencyExchangeApiTest.Unit
             Currency? result = await dbService.GetCurrency("CAD");
 
             Assert.NotNull(result);
-            Assert.Equal("CAD", result.Code);   
+            Assert.Equal("CAD", result.Code);
         }
 
         [Fact]
@@ -73,15 +71,15 @@ namespace CurrencyExchangeApiTest.Unit
         [Fact]
         public async Task AddingCurrencyOkTest()
         {
-            Currency entity = new Currency() { Code="ARS", Name= "Argentine Peso" };
-           
-            Exception exc = await Record.ExceptionAsync(async () => await dbService.AddCurrency(entity));           
+            Currency entity = new Currency() { Code = "ARS", Name = "Argentine Peso" };
+
+            Exception exc = await Record.ExceptionAsync(async () => await dbService.AddCurrency(entity));
 
             IEnumerable<Currency> tableContent = await dbConnection.QueryAsync<Currency>(selectCurrenciesQuery);
             Currency result = tableContent.FirstOrDefault();
 
             Assert.Null(exc);
-            Assert.Equal(1, tableContent.Count());
+            Assert.Single(tableContent);
             Assert.Equal(entity, result);
         }
 
@@ -114,7 +112,7 @@ namespace CurrencyExchangeApiTest.Unit
             List<Currency> allCurrencies = await dbService.GetAllCurrencies();
 
             Assert.Equal(testCurrencies.Length, allCurrencies.Count);
-            for(int i = 0; i < testCurrencies.Length; i++)
+            for (int i = 0; i < testCurrencies.Length; i++)
             {
                 Assert.Equal(testCurrencies[i], allCurrencies[i]);
             }
@@ -133,18 +131,18 @@ namespace CurrencyExchangeApiTest.Unit
 
             Exchange[] testExchanges = new Exchange[3]
             {
-                new Exchange() { BaseCode="USD", PriceCode="GBP", Rate=0.7365, MeasuredAt =DateTime.Now },
+                new Exchange() { BaseCode="USD", PriceCode="GBP", Rate=0.7365, MeasuredAt =DateTime.UtcNow },
                 new Exchange() { BaseCode="GBP", PriceCode="BGN", Rate = 2.2905, MeasuredAt =default },
                 new Exchange() { BaseCode="BGN", PriceCode="USD", Rate =0.5889, MeasuredAt =default }
             };
 
-            Exception exc = await Record.ExceptionAsync(async() => await dbService.AddExchangeRates(testExchanges));
+            Exception exc = await Record.ExceptionAsync(async () => await dbService.AddExchangeRates(testExchanges));
 
             Exchange[] resultExchanges = (await dbConnection.QueryAsync<Exchange>("SELECT * FROM exchanges")).ToArray();
 
             Assert.Null(exc);
             Assert.Equal(testExchanges.Length, resultExchanges.Length);
-            for(int i = 0; i < testExchanges.Length; i++)
+            for (int i = 0; i < testExchanges.Length; i++)
             {
                 Assert.Equal(testExchanges[i], resultExchanges[i]);
             }
@@ -184,7 +182,7 @@ namespace CurrencyExchangeApiTest.Unit
                 new Currency() { Code = "BGN", Name="" }
             };
 
-            DateTime dtBefore = DateTime.Now - TimeSpan.FromDays(1);
+            DateTime dtBefore = DateTime.UtcNow - TimeSpan.FromDays(1);
 
             Exchange[] testExchanges1 = new Exchange[6]
             {
@@ -202,14 +200,14 @@ namespace CurrencyExchangeApiTest.Unit
 
             Exchange[] testExchanges2 = new Exchange[6]
             {
-                new Exchange() { BaseCode="USD", PriceCode="GBP", Rate=0.7365, MeasuredAt=DateTime.Now },
-                new Exchange() { BaseCode="USD", PriceCode="BGN", Rate = 1.6912, MeasuredAt=DateTime.Now  },
+                new Exchange() { BaseCode="USD", PriceCode="GBP", Rate=0.7365, MeasuredAt=DateTime.UtcNow },
+                new Exchange() { BaseCode="USD", PriceCode="BGN", Rate = 1.6912, MeasuredAt=DateTime.UtcNow  },
 
-                new Exchange() { BaseCode="GBP", PriceCode="USD", Rate=1.3471, MeasuredAt=DateTime.Now  },
-                new Exchange() { BaseCode="GBP", PriceCode="BGN", Rate = 2.2905, MeasuredAt=DateTime.Now  },
+                new Exchange() { BaseCode="GBP", PriceCode="USD", Rate=1.3471, MeasuredAt=DateTime.UtcNow  },
+                new Exchange() { BaseCode="GBP", PriceCode="BGN", Rate = 2.2905, MeasuredAt=DateTime.UtcNow  },
 
-                new Exchange() { BaseCode="BGN", PriceCode="GBP", Rate=0.4366, MeasuredAt=DateTime.Now  },
-                new Exchange() { BaseCode="BGN", PriceCode="USD", Rate =0.5889, MeasuredAt=DateTime.Now  }
+                new Exchange() { BaseCode="BGN", PriceCode="GBP", Rate=0.4366, MeasuredAt=DateTime.UtcNow  },
+                new Exchange() { BaseCode="BGN", PriceCode="USD", Rate =0.5889, MeasuredAt=DateTime.UtcNow  }
             };
 
             Exception exc = await Record.ExceptionAsync(async () => await dbService.RefreshExchangeRates(testExchanges2));
@@ -218,7 +216,7 @@ namespace CurrencyExchangeApiTest.Unit
 
             Assert.Null(exc);
             Assert.Equal(6, exchangesAfterRefresh.Count());
-            foreach(Exchange ch in exchangesAfterRefresh)
+            foreach (Exchange ch in exchangesAfterRefresh)
             {
                 Assert.True(ch.MeasuredAt > dtBefore);
             }
@@ -236,13 +234,13 @@ namespace CurrencyExchangeApiTest.Unit
 
             Exchange[] testExchanges = new Exchange[6]
             {
-                new Exchange() { BaseCode="USD", PriceCode="GBP", Rate=0.7365, MeasuredAt =DateTime.Now },
+                new Exchange() { BaseCode="USD", PriceCode="GBP", Rate=0.7365, MeasuredAt =DateTime.UtcNow },
                 new Exchange() { BaseCode="USD", PriceCode="BGN", Rate = 1.6912, MeasuredAt =default },
 
-                new Exchange() { BaseCode="GBP", PriceCode="USD", Rate=1.3471, MeasuredAt =DateTime.Now },
+                new Exchange() { BaseCode="GBP", PriceCode="USD", Rate=1.3471, MeasuredAt =DateTime.UtcNow },
                 new Exchange() { BaseCode="GBP", PriceCode="BGN", Rate = 2.2905, MeasuredAt =default },
 
-                new Exchange() { BaseCode="BGN", PriceCode="GBP", Rate=0.4366, MeasuredAt =DateTime.Now },
+                new Exchange() { BaseCode="BGN", PriceCode="GBP", Rate=0.4366, MeasuredAt =DateTime.UtcNow },
                 new Exchange() { BaseCode="BGN", PriceCode="USD", Rate =0.5889, MeasuredAt =default }
             };
 
@@ -289,12 +287,12 @@ namespace CurrencyExchangeApiTest.Unit
 
         public void Dispose()
         {
-            using(IDbCommand cleanCommand = dbConnection.CreateCommand())
+            using (IDbCommand cleanCommand = dbConnection.CreateCommand())
             {
                 cleanCommand.CommandText = cleanDoubleQuery;
                 cleanCommand.ExecuteNonQuery();
             }
-            dbConnection.Close();  
+            dbConnection.Close();
             dbConnection.Dispose();
             dbService.Dispose();
         }

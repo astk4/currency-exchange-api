@@ -1,12 +1,6 @@
-﻿using System;
-using System.Net;
-using System.Collections.Generic;
+﻿using System.Net;
 using System.Globalization;
-using System.Linq;
-using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Threading.Tasks;
 
 namespace CurrencyExchangeApiTest.Integration
 {
@@ -15,11 +9,10 @@ namespace CurrencyExchangeApiTest.Integration
         private const string errorResultStr = "error",
                              errorMessage = "unsupported-code",
                              successMessage = "success";
-    
+
         public EXRAPI_ClientTest()
         {
-            ReadConfigLines("test-config-rates.txt");
-            httpClient.BaseAddress = new Uri($"{basicUrl}{apiKey}/");
+            httpClient.BaseAddress = new Uri($"{TestCredentialsUtils.EXRAPI.baseUrl}{TestCredentialsUtils.EXRAPI.key}/");
         }
 
         [Theory]
@@ -42,7 +35,7 @@ namespace CurrencyExchangeApiTest.Integration
 
             string updateString = resultNode["time_last_update_utc"].GetValue<string>();
             DateTime updateDT = DateTime.Parse(updateString, CultureInfo.InvariantCulture);
-            double daysDiff = (DateTime.Now - updateDT).TotalDays;
+            double daysDiff = (DateTime.UtcNow - updateDT).TotalDays;
             Assert.True(responseMessage.IsSuccessStatusCode);
             Assert.NotNull(responseMessage.Content.Headers.ContentType);
             Assert.Equal(contentTypeStr, responseMessage.Content.Headers.ContentType.MediaType);
@@ -50,7 +43,7 @@ namespace CurrencyExchangeApiTest.Integration
             Assert.Equal(successMessage, resultNode["result"].GetValue<string>());
             Assert.Equal(currencyCode, resultNode["base_code"].GetValue<string>());
 
-            Assert.True(daysDiff<1);
+            Assert.True(daysDiff < 1);
             Assert.True(resultNode["conversion_rates"].AsObject().Count > 1);
         }
 
