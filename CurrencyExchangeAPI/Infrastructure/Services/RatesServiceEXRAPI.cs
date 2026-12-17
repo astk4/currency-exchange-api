@@ -40,16 +40,37 @@ namespace CurrencyExchangeAPI.Infrastructure
             }
 
             JsonNode objWithRates = resultNode["conversion_rates"];
-            List<Exchange> onlineExchanges = objWithRates.AsObject().Deserialize<List<Exchange>>(serializerOptions);
+            List<Exchange> allExchanges = objWithRates.AsObject().Deserialize<List<Exchange>>(serializerOptions)!;
 
-            List<Exchange> exclusiveExchanges = onlineExchanges.Where(oex => exclusive.Any(c => c.Code == oex.PriceCode)).ToList();
-            foreach (Exchange ex in exclusiveExchanges)
+            List<Exchange> resultExchanges = new List<Exchange>(exclusive.Count());
+            Currency[] currenciesOrdered = exclusive.OrderBy(c => c.Code).ToArray();
+            int resultCtr = 0;
+
+            foreach (var anyExchange in allExchanges)
             {
-                ex.BaseCode = code;
-                ex.MeasuredAt = savedGetTime;
+                if (resultCtr >= currenciesOrdered.Length) { break; }
+
+                if (anyExchange.PriceCode == code) { continue; }
+
+                if (currenciesOrdered[resultCtr].Code == code)
+                {
+                    resultCtr++;
+                    continue;
+                }
+
+                if (anyExchange.PriceCode == currenciesOrdered[resultCtr].Code)
+                {
+                    anyExchange.BaseCode = code;
+                    anyExchange.MeasuredAt = savedGetTime;
+
+                    resultExchanges.Add(anyExchange);
+                    resultCtr++;
+                }
             }
-            return exclusiveExchanges;
+
+            return resultExchanges;
         }
+
 
         [LoggerMessage(60, LogLevel.Information, "Obtained a list of all exchange rates of currency {Code} from external API call")]
         partial void LogRatesAPI(string Code);

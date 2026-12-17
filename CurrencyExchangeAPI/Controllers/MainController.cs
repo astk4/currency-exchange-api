@@ -97,20 +97,18 @@ namespace CurrencyExchangeAPI.Controllers
 
             List<Exchange> fromExtAPI = await ratesService.GetRatesFor(code, allInDb);
 
-            IEnumerable<Exchange> fromExtApiWithoutSelf = fromExtAPI.Where(e => Math.Abs(e.Rate - 1) > 0.00001);
-
             if (allFromCache == null)
             {
-                memoryCache.Set(cacheKeyForRates, new List<Exchange>(fromExtApiWithoutSelf));
+                memoryCache.Set(cacheKeyForRates, new List<Exchange>(fromExtAPI));
             }
             else
             {
-                List<Exchange> partialCacheUpd = allFromCache.Where(e => e.BaseCode != code).Concat(fromExtApiWithoutSelf).ToList();
+                List<Exchange> partialCacheUpd = allFromCache.Where(e => e.BaseCode != code).Concat(fromExtAPI).ToList();
                 memoryCache.Set(cacheKeyForRates, partialCacheUpd);
             }
 
             LogRatesRetrieved(code, "external API");
-            return new JsonResult(fromExtApiWithoutSelf.ToList());
+            return new JsonResult(fromExtAPI.ToList());
         }
 
         /// <summary>
