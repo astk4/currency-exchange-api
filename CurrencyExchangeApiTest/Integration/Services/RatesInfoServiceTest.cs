@@ -1,7 +1,8 @@
-﻿using CurrencyExchangeAPI;
+using CurrencyExchangeAPI;
 using CurrencyExchangeAPI.Infrastructure;
 using CurrencyExchangeAPI.Models;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Moq;
 using System;
 using System.Collections.Generic;
 using System.Linq;

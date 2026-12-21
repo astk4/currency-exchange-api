@@ -1,4 +1,4 @@
-﻿using CurrencyExchangeAPI.Models;
+using CurrencyExchangeAPI.Models;
 using Microsoft.Extensions.Caching.Memory;
 using System.Diagnostics;
 
@@ -45,16 +45,13 @@ namespace CurrencyExchangeAPI.Infrastructure
                             continue;
                         }
 
+                        Currency[] currenciesOrdered = availableCurrencies.OrderBy(c => c.Code).ToArray();
+                        string firstCode = currenciesOrdered[0].Code;
+
                         RatesServiceEXRAPI ratesApiService = scope.ServiceProvider.GetRequiredService<RatesServiceEXRAPI>();
+                        List<Exchange> exchangesOfFirstCurrency = await ratesApiService.GetRatesFor(firstCode, currenciesOrdered);
 
-                        List<Exchange> exchangesGoingToDb = new List<Exchange>();
-
-                        foreach (Currency currency in availableCurrencies)
-                        {
-                            List<Exchange> basedOnCrt = await ratesApiService.GetRatesFor(currency.Code, availableCurrencies);
-
-                            exchangesGoingToDb.AddRange(basedOnCrt.Where(e => Math.Abs(e.Rate - 1) > 0.000001));
-                        }
+                        List<Exchange> exchangesGoingToDb = await GetRatesBetweenEachOther(exchangesOfFirstCurrency);
 
                         var entryOptions = new MemoryCacheEntryOptions()
                                                 .SetSlidingExpiration(refreshInterval)
@@ -68,6 +65,52 @@ namespace CurrencyExchangeAPI.Infrastructure
                     }
                 }
             }
+        }
+
+        public async Task<List<Exchange>> GetRatesBetweenEachOther(List<Exchange> firstCurrencyExchanges)
+        {
+            int currenciesCount = firstCurrencyExchanges.Count() + 1;
+            DateTime savedGetTime = firstCurrencyExchanges.First().MeasuredAt;
+
+            List<Exchange> resultExchanges = new List<Exchange>(currenciesCount * (currenciesCount - 1));
+            resultExchanges.AddRange(firstCurrencyExchanges);
+
+            for (int j = 1; j < currenciesCount; j++)
+            {
+                for (int i = 0; i < currenciesCount; i++)
+                {
+                    if (j == i) { continue; }
+
+                    if (j > i)
+                    {
+                        int oppositeIndex = i * (currenciesCount - 1) + j - 1;
+                        var oppositeExchange = resultExchanges[oppositeIndex];
+
+                        resultExchanges.Add(new Exchange()
+                        {
+                            BaseCode = oppositeExchange.PriceCode,
+                            PriceCode = oppositeExchange.BaseCode,
+                            Rate = Math.Round(1d / oppositeExchange.Rate, 8),
+                            MeasuredAt = savedGetTime,
+                        });
+                        continue;
+                    }
+                    // else if j < i
+
+                    var baseExchange = firstCurrencyExchanges[j - 1];
+                    var priceExchange = firstCurrencyExchanges[i - 1];
+
+                    resultExchanges.Add(new Exchange()
+                    {
+                        Rate = Math.Round(priceExchange.Rate / baseExchange.Rate, 8),
+                        BaseCode = baseExchange.PriceCode,
+                        PriceCode = priceExchange.PriceCode,
+                        MeasuredAt = savedGetTime,
+                    });
+                }
+            }
+
+            return resultExchanges;
         }
 
         [LoggerMessage(70, LogLevel.Debug, "Exchange rates caching service iteration")]
