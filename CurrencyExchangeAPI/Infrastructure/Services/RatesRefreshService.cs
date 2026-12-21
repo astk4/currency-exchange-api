@@ -67,7 +67,7 @@ namespace CurrencyExchangeAPI.Infrastructure
             }
         }
 
-        public async Task<List<Exchange>> GetRatesBetweenEachOther(List<Exchange> firstCurrencyExchanges)
+        public static async Task<List<Exchange>> GetRatesBetweenEachOther(List<Exchange> firstCurrencyExchanges)
         {
             int currenciesCount = firstCurrencyExchanges.Count() + 1;
             DateTime savedGetTime = firstCurrencyExchanges.First().MeasuredAt;
@@ -90,7 +90,7 @@ namespace CurrencyExchangeAPI.Infrastructure
                         {
                             BaseCode = oppositeExchange.PriceCode,
                             PriceCode = oppositeExchange.BaseCode,
-                            Rate = Math.Round(1d / oppositeExchange.Rate, 8),
+                            Rate = AdaptiveRound(1d / oppositeExchange.Rate),
                             MeasuredAt = savedGetTime,
                         });
                         continue;
@@ -102,7 +102,7 @@ namespace CurrencyExchangeAPI.Infrastructure
 
                     resultExchanges.Add(new Exchange()
                     {
-                        Rate = Math.Round(priceExchange.Rate / baseExchange.Rate, 8),
+                        Rate = AdaptiveRound(priceExchange.Rate / baseExchange.Rate),
                         BaseCode = baseExchange.PriceCode,
                         PriceCode = priceExchange.PriceCode,
                         MeasuredAt = savedGetTime,
@@ -111,6 +111,13 @@ namespace CurrencyExchangeAPI.Infrastructure
             }
 
             return resultExchanges;
+        }
+
+        public static double AdaptiveRound(double val)
+        {
+            int extraDecimals = -1 * (int)Math.Floor(Math.Log10(val));
+            int roundTo = 4 + Math.Max(extraDecimals - 1, 0);
+            return Math.Round(val, roundTo);
         }
 
         [LoggerMessage(70, LogLevel.Debug, "Exchange rates caching service iteration")]
